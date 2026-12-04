@@ -77,10 +77,13 @@ typedef struct {
   INT32                            PressedKey;
   BOOLEAN                          LauncherDown;
   BOOLEAN                          PtrDown;
+  BOOLEAN                          Standalone;   ///< may read the touch screen itself
   UINTN                            Ticks;
-  // geometry (physical)
+  // geometry: ScreenW/H physical (GOP); Panel / Launcher on the rotated
+  // (logical) screen, which is what the user sees upright
   INT32                            ScreenW;
   INT32                            ScreenH;
+  UINT32                           Rotation;
   GUI_RECT                         Panel;
   GUI_RECT                         Launcher;
   // drawing
@@ -96,6 +99,32 @@ typedef struct {
 STATIC VK          mVk;
 STATIC EFI_HANDLE  mHandle;
 STATIC EFI_EVENT   mPoll;
+
+/** Logical rectangle -> physical GOP rectangle. */
+STATIC
+GUI_RECT
+ToPhys (
+  IN GUI_RECT  R
+  )
+{
+  return GuiLogicalToPhysicalRect (mVk.Rotation, mVk.ScreenW, mVk.ScreenH, R);
+}
+
+/** Physical point (touch) -> logical point. */
+STATIC
+VOID
+ToLogical (
+  IN OUT INT32  *X,
+  IN OUT INT32  *Y
+  )
+{
+  INT32  Lx;
+  INT32  Ly;
+
+  GuiPhysicalToLogicalPoint (mVk.Rotation, mVk.ScreenW, mVk.ScreenH, *X, *Y, &Lx, &Ly);
+  *X = Lx;
+  *Y = Ly;
+}
 
 //
 // ------------------------------------------------------------ geometry
@@ -158,6 +187,8 @@ UpdateGeometry (
   )
 {
   INT32  Pct;
+  INT32  Lw;
+  INT32  Lh;
 
   if (mVk.Gop == NULL) {
     gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&mVk.Gop);
@@ -173,17 +204,20 @@ UpdateGeometry (
     return;
   }
 
-  mVk.ScreenW = (INT32)mVk.Gop->Mode->Info->HorizontalResolution;
-  mVk.ScreenH = (INT32)mVk.Gop->Mode->Info->VerticalResolution;
-  Pct         = (INT32)PcdGet32 (PcdVkHeightPercent);
-  mVk.Panel.W = mVk.ScreenW;
-  mVk.Panel.H = mVk.ScreenH * Pct / 100;
-  mVk.Panel.X = 0;
-  mVk.Panel.Y = mVk.ScreenH - mVk.Panel.H;
+  mVk.ScreenW  = (INT32)mVk.Gop->Mode->Info->HorizontalResolution;
+  mVk.ScreenH  = (INT32)mVk.Gop->Mode->Info->VerticalResolution;
+  mVk.Rotation = ((PcdGet32 (PcdGuiRotation) % 360) / 90) * 90;
+  Lw           = ((mVk.Rotation == 90) || (mVk.Rotation == 270)) ? mVk.ScreenH : mVk.ScreenW;
+  Lh           = ((mVk.Rotation == 90) || (mVk.Rotation == 270)) ? mVk.ScreenW : mVk.ScreenH;
+  Pct          = (INT32)PcdGet32 (PcdVkHeightPercent);
+  mVk.Panel.W  = Lw;
+  mVk.Panel.H  = Lh * Pct / 100;
+  mVk.Panel.X  = 0;
+  mVk.Panel.Y  = Lh - mVk.Panel.H;
   mVk.Launcher.W = LAUNCHER_W;
   mVk.Launcher.H = LAUNCHER_H;
-  mVk.Launcher.X = mVk.ScreenW - LAUNCHER_W - 8;
-  mVk.Launcher.Y = mVk.ScreenH - LAUNCHER_H - 8;
+  mVk.Launcher.X = Lw - LAUNCHER_W - 8;
+  mVk.Launcher.Y = Lh - LAUNCHER_H - 8;
   if (mVk.Surface.Back != NULL) {
     GuiSurfaceFini (&mVk.Surface);
   }
@@ -194,6 +228,7 @@ UpdateGeometry (
   }
 
   GuiSurfaceInit (&mVk.Surface, mVk.Panel.W, mVk.Panel.H);
+  mVk.Surface.Rotation                      = mVk.Rotation;
   mVk.Surface.Theme.Color[GuiColBackground] = GUI_RGB (0x20, 0x20, 0x20);
 }
 
@@ -212,12 +247,15 @@ LogLayout (
   CONST VK_KEY  *K;
   GUI_RECT      R;
   CHAR8         Txt[24];
+  GUI_RECT      P;
 
   if (!FixedPcdGetBool (PcdVkLayoutLog)) {
     return;
   }
 
-  DEBUG ((DEBUG_ERROR, "VKLAYOUT BEGIN %d %d %d %d %d\n", mVk.Panel.X, mVk.Panel.Y, mVk.Panel.W, mVk.Panel.H, mVk.Fn));
+  // Physical (GOP) coordinates, where touches land.
+  P = ToPhys (mVk.Panel);
+  DEBUG ((DEBUG_ERROR, "VKLAYOUT BEGIN %d %d %d %d %d\n", P.X, P.Y, P.W, P.H, mVk.Fn));
   for (Row = 0; Row < VK_ROWS; Row++) {
     for (I = 0; ; I++) {
       K = KeyAt (Row, I, &Count);
@@ -237,7 +275,10 @@ LogLayout (
         Txt[1] = 0;
       }
 
-      DEBUG ((DEBUG_ERROR, "VKLAYOUT %d %d %d %d %a\n", mVk.Panel.X + R.X, mVk.Panel.Y + R.Y, R.W, R.H, Txt));
+      R.X += mVk.Panel.X;
+      R.Y += mVk.Panel.Y;
+      R    = ToPhys (R);
+      DEBUG ((DEBUG_ERROR, "VKLAYOUT %d %d %d %d %a\n", R.X, R.Y, R.W, R.H, Txt));
     }
   }
 
@@ -328,24 +369,33 @@ PaintLauncher (
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Px[LAUNCHER_W * LAUNCHER_H];
   INT32                          X;
   INT32                          Y;
+  INT32                          Lx;
+  INT32                          Ly;
   BOOLEAN                        Key;
+  GUI_RECT                       P;
 
   if (mVk.Gop == NULL) {
     return;
   }
 
-  // Dark rounded-ish box with a 3x3 grid of "keys".
-  for (Y = 0; Y < LAUNCHER_H; Y++) {
-    for (X = 0; X < LAUNCHER_W; X++) {
-      Key = (BOOLEAN)(((X - 10) % 18 < 12) && (X >= 10) && (X < LAUNCHER_W - 6) && ((Y - 8) % 12 < 8) && (Y >= 8) && (Y < LAUNCHER_H - 6));
-      Px[Y * LAUNCHER_W + X].Red      = mVk.LauncherDown ? 0x00 : (Key ? 0xE0 : 0x30);
-      Px[Y * LAUNCHER_W + X].Green    = mVk.LauncherDown ? 0x67 : (Key ? 0xE0 : 0x30);
-      Px[Y * LAUNCHER_W + X].Blue     = mVk.LauncherDown ? 0xC0 : (Key ? 0xE0 : 0x30);
-      Px[Y * LAUNCHER_W + X].Reserved = 0;
+  // Dark box with a 3x4 grid of "keys", drawn upright on the rotated screen.
+  P = ToPhys (mVk.Launcher);
+  for (Y = 0; Y < P.H; Y++) {
+    for (X = 0; X < P.W; X++) {
+      Lx = X + P.X;
+      Ly = Y + P.Y;
+      ToLogical (&Lx, &Ly);
+      Lx -= mVk.Launcher.X;
+      Ly -= mVk.Launcher.Y;
+      Key = (BOOLEAN)(((Lx - 10) % 18 < 12) && (Lx >= 10) && (Lx < LAUNCHER_W - 6) && ((Ly - 8) % 12 < 8) && (Ly >= 8) && (Ly < LAUNCHER_H - 6));
+      Px[Y * P.W + X].Red      = mVk.LauncherDown ? 0x00 : (Key ? 0xE0 : 0x30);
+      Px[Y * P.W + X].Green    = mVk.LauncherDown ? 0x67 : (Key ? 0xE0 : 0x30);
+      Px[Y * P.W + X].Blue     = mVk.LauncherDown ? 0xC0 : (Key ? 0xE0 : 0x30);
+      Px[Y * P.W + X].Reserved = 0;
     }
   }
 
-  mVk.Gop->Blt (mVk.Gop, Px, EfiBltBufferToVideo, 0, 0, mVk.Launcher.X, mVk.Launcher.Y, LAUNCHER_W, LAUNCHER_H, 0);
+  mVk.Gop->Blt (mVk.Gop, Px, EfiBltBufferToVideo, 0, 0, P.X, P.Y, P.W, P.H, 0);
 }
 
 //
@@ -365,9 +415,10 @@ PanelShow (
 
   if (!mVk.Visible) {
     // Save what is under the panel to restore it when hidden.
-    mVk.Saved = AllocatePool ((UINTN)mVk.Panel.W * mVk.Panel.H * sizeof (EFI_GRAPHICS_OUTPUT_BLT_PIXEL));
+    GUI_RECT  P = ToPhys (mVk.Panel);
+    mVk.Saved = AllocatePool ((UINTN)P.W * P.H * sizeof (EFI_GRAPHICS_OUTPUT_BLT_PIXEL));
     if (mVk.Saved != NULL) {
-      mVk.Gop->Blt (mVk.Gop, mVk.Saved, EfiBltVideoToBltBuffer, mVk.Panel.X, mVk.Panel.Y, 0, 0, mVk.Panel.W, mVk.Panel.H, 0);
+      mVk.Gop->Blt (mVk.Gop, mVk.Saved, EfiBltVideoToBltBuffer, P.X, P.Y, 0, 0, P.W, P.H, 0);
     }
   }
 
@@ -393,7 +444,8 @@ PanelHide (
 
   mVk.Visible = FALSE;
   if ((mVk.Saved != NULL) && (mVk.Gop != NULL)) {
-    mVk.Gop->Blt (mVk.Gop, mVk.Saved, EfiBltBufferToVideo, 0, 0, mVk.Panel.X, mVk.Panel.Y, mVk.Panel.W, mVk.Panel.H, 0);
+    GUI_RECT  P = ToPhys (mVk.Panel);
+    mVk.Gop->Blt (mVk.Gop, mVk.Saved, EfiBltBufferToVideo, 0, 0, P.X, P.Y, P.W, P.H, 0);
   }
 
   if (mVk.Saved != NULL) {
@@ -424,7 +476,7 @@ PanelGetRect (
   )
 {
   UpdateGeometry ();
-  *Rect = mVk.Panel;
+  *Rect = ToPhys (mVk.Panel);       // physical, as the protocol defines
   return EFI_SUCCESS;
 }
 
@@ -616,6 +668,7 @@ PanelPointerEvent (
     return EFI_NOT_READY;
   }
 
+  ToLogical (&X, &Y);
   if (Down && !mVk.PtrDown) {
     if (HitKey (X, Y, &Row, &Index)) {
       mVk.PressedRow = Row;
@@ -665,6 +718,7 @@ InLauncher (
   IN INT32  Y
   )
 {
+  ToLogical (&X, &Y);
   return (BOOLEAN)(X >= mVk.Launcher.X && Y >= mVk.Launcher.Y && X < mVk.Launcher.X + mVk.Launcher.W && Y < mVk.Launcher.Y + mVk.Launcher.H);
 }
 
@@ -689,7 +743,7 @@ Poll (
     mVk.Joined = (BOOLEAN) !EFI_ERROR (gBS->ConnectController (mHandle, NULL, NULL, FALSE));
   }
 
-  if (mVk.Attached || (gST == NULL) || (gST->ConsoleInHandle == NULL)) {
+  if (mVk.Attached || !mVk.Standalone || (gST == NULL) || (gST->ConsoleInHandle == NULL)) {
     return;
   }
 
@@ -917,6 +971,17 @@ Read (
 STATIC EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL  mInEx = { ResetEx, ReadEx, NULL, SetState, RegisterNotify, UnregisterNotify };
 STATIC EFI_SIMPLE_TEXT_INPUT_PROTOCOL     mIn   = { Reset, Read, NULL };
 
+STATIC
+VOID
+EFIAPI
+OnReadyToBoot (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  mVk.Standalone = TRUE;
+}
+
 EFI_STATUS
 EFIAPI
 VirtualKeyboardDxeEntry (
@@ -926,9 +991,16 @@ VirtualKeyboardDxeEntry (
 {
   EFI_STATUS  Status;
 
+  EFI_EVENT   ReadyToBoot;
+
   mVk.PressedRow = -1;
   mVk.PressedKey = -1;
-  Status         = gBS->CreateEvent (EVT_NOTIFY_WAIT, TPL_NOTIFY, WaitForKey, NULL, &mInEx.WaitForKeyEx);
+  mVk.Standalone = (BOOLEAN) !PcdGetBool (PcdVkStandaloneAfterReadyToBoot);
+  if (!mVk.Standalone) {
+    EfiCreateEventReadyToBootEx (TPL_CALLBACK, OnReadyToBoot, NULL, &ReadyToBoot);
+  }
+
+  Status = gBS->CreateEvent (EVT_NOTIFY_WAIT, TPL_NOTIFY, WaitForKey, NULL, &mInEx.WaitForKeyEx);
   if (!EFI_ERROR (Status)) {
     Status = gBS->CreateEvent (EVT_NOTIFY_WAIT, TPL_NOTIFY, WaitForKey, NULL, &mIn.WaitForKey);
   }

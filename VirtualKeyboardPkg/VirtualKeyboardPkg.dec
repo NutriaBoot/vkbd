@@ -20,6 +20,12 @@
   ## Show a launcher button (bottom right) while hidden, for applications
   #  that do not control the keyboard themselves (e.g. UEFI Shell).
   gVirtualKeyboardPkgTokenSpaceGuid.PcdVkShowLauncher|TRUE|BOOLEAN|0x00000002
+  ## TRUE: the keyboard reads the touch screen on its own (launcher, standalone
+  #  panel) only from ReadyToBoot on, i.e. for UEFI applications and OS
+  #  loaders. Before that, boot-time touch triggers own the touch screen and
+  #  firmware UIs attach through GUI_INPUT_PANEL_PROTOCOL. Pointer states are
+  #  consumed when read, so two readers would lose touches.
+  gVirtualKeyboardPkgTokenSpaceGuid.PcdVkStandaloneAfterReadyToBoot|TRUE|BOOLEAN|0x00000004
 
 [PcdsFixedAtBuild]
   ## Test builds: log key rectangles (never typed characters) on the debug port.

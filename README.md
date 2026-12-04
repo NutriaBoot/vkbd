@@ -18,6 +18,15 @@ application (Setup, Boot Menu, UEFI Shell, others) receives its keys.
   button opens it, it repaints itself on top while shown and restores the
   screen area when hidden. Limitation: such applications may still draw
   text under the keyboard, which stays hidden until the keyboard is closed
+- Follows `PcdGuiRotation` (GuiPkg): the keyboard sits upright at the
+  bottom of the rotated screen; `GetRect` and touches stay in GOP
+  coordinates as the protocol defines
+- `PcdVkStandaloneAfterReadyToBoot` (default TRUE): the keyboard reads the
+  touch screen itself (launcher, standalone panel) only from ReadyToBoot on.
+  Before that, boot-time touch triggers own the touch screen and firmware
+  UIs attach through `GUI_INPUT_PANEL_PROTOCOL` (pointer states are
+  consumed when read, so two readers would lose touches)
+- PCDs: `PcdVkHeightPercent`, `PcdVkShowLauncher`, `PcdVkLayoutLog` (tests)
 - Typed characters are never written to logs
 - Not included in PC (TUI) builds
 
