@@ -1,0 +1,57 @@
+## @file
+#  On-screen keyboard: Simple Text Input (Ex) + GUI input panel protocol.
+#
+#  Copyright (c) 2026, edk2-virtual-keyboard contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010017
+  BASE_NAME      = VirtualKeyboardDxe
+  FILE_GUID      = 2c8e5d71-a09f-4b36-8e14-6d3f90b2c75a
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = VirtualKeyboardDxeEntry
+
+[Sources]
+  VirtualKeyboardDxe.c
+  Keymap.h
+  KeymapUs.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  GuiPkg/GuiPkg.dec
+  VirtualKeyboardPkg/VirtualKeyboardPkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  DebugLib
+  DevicePathLib
+  PcdLib
+  GuiLib
+  PrintLib
+
+[Guids]
+  gEfiConsoleInDeviceGuid               ## PRODUCES
+
+[Protocols]
+  gEfiSimpleTextInputExProtocolGuid     ## PRODUCES
+  gEfiSimpleTextInProtocolGuid          ## PRODUCES
+  gEfiDevicePathProtocolGuid            ## PRODUCES
+  gGuiInputPanelProtocolGuid            ## PRODUCES
+  gEfiAbsolutePointerProtocolGuid       ## SOMETIMES_CONSUMES
+  gEfiGraphicsOutputProtocolGuid        ## CONSUMES
+
+[Pcd]
+  gVirtualKeyboardPkgTokenSpaceGuid.PcdVkHeightPercent
+  gVirtualKeyboardPkgTokenSpaceGuid.PcdVkShowLauncher
+  gVirtualKeyboardPkgTokenSpaceGuid.PcdVkLayoutLog
+
+[Depex]
+  TRUE

@@ -1,0 +1,29 @@
+## @file
+#  Console input / key notification test application.
+#
+#  Copyright (c) 2026, edk2-virtual-keyboard contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010017
+  BASE_NAME      = VkTestApp
+  FILE_GUID      = 5b0e7c93-48d1-4f2a-bc65-1a9e3d70f284
+  MODULE_TYPE    = UEFI_APPLICATION
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = VkTestAppMain
+
+[Sources]
+  VkTestApp.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  UefiApplicationEntryPoint
+  UefiLib
+  UefiBootServicesTableLib
+  BaseMemoryLib
+
+[Protocols]
+  gEfiSimpleTextInputExProtocolGuid

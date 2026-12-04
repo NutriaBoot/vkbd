@@ -1,0 +1,26 @@
+## @file
+#  VirtualKeyboardPkg - on-screen keyboard DXE driver for touch devices.
+#
+#  Copyright (c) 2026, edk2-virtual-keyboard contributors.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  DEC_SPECIFICATION = 0x00010005
+  PACKAGE_NAME      = VirtualKeyboardPkg
+  PACKAGE_GUID      = 7e2b9c41-0d65-4f18-a3e7-58c1d4f02b96
+  PACKAGE_VERSION   = 0.1
+
+[Guids]
+  gVirtualKeyboardPkgTokenSpaceGuid = { 0x91a4e6d3, 0x2c70, 0x4b5f, { 0x8d, 0x19, 0xe0, 0x4a, 0x6b, 0xc7, 0x35, 0x82 } }
+
+[PcdsFixedAtBuild, PcdsPatchableInModule]
+  ## Height of the keyboard in percent of the screen height.
+  gVirtualKeyboardPkgTokenSpaceGuid.PcdVkHeightPercent|40|UINT32|0x00000001
+  ## Show a launcher button (bottom right) while hidden, for applications
+  #  that do not control the keyboard themselves (e.g. UEFI Shell).
+  gVirtualKeyboardPkgTokenSpaceGuid.PcdVkShowLauncher|TRUE|BOOLEAN|0x00000002
+
+[PcdsFixedAtBuild]
+  ## Test builds: log key rectangles (never typed characters) on the debug port.
+  gVirtualKeyboardPkgTokenSpaceGuid.PcdVkLayoutLog|FALSE|BOOLEAN|0x00000003
