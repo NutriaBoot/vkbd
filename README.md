@@ -1,4 +1,4 @@
-﻿# edk2-virtual-keyboard (VirtualKeyboardPkg)
+﻿# NutriaBoot virtual keyboard (VirtualKeyboardPkg)
 
 On-screen keyboard DXE driver for touch devices. Not tied to Setup: any UEFI
 application (Setup, Boot Menu, UEFI Shell, others) receives its keys.
