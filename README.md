@@ -1,41 +1,58 @@
-﻿# NutriaBoot virtual keyboard (VirtualKeyboardPkg)
+﻿# NutriaBoot virtual keyboard
 
-On-screen keyboard DXE driver for touch devices. Not tied to Setup: any UEFI
-application (Setup, Boot Menu, UEFI Shell, others) receives its keys.
+VirtualKeyboardPkg is an on-screen keyboard for UEFI on touch devices. It is
+a DXE driver that installs its own console input device, so every UEFI
+application receives its keys: the setup utility, the boot menu, the UEFI
+Shell and others. Physical keyboards keep working at the same time.
+[NutriaBoot Setup](https://github.com/NutriaBoot/setup) adds it to its
+tablet build; PC builds do not include it.
 
-- Produces `EFI_SIMPLE_TEXT_INPUT_PROTOCOL` and
-  `EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL` on its own console input device and
-  joins the console splitter: physical keyboards keep working alongside;
-  `ReadKeyStroke(Ex)`, `WaitForKey(Ex)`, `Reset`, `SetState`, modifier
-  state (Shift, Ctrl, Alt, Caps) and `RegisterKeyNotify` are supported
-- Keys: characters, digits, symbols, Shift, Ctrl, Alt, Caps, Enter,
-  Backspace, Tab, Esc, arrows, F1-F12 and Delete (Fn layer)
-- Layout tables in `VirtualKeyboardDxe/Keymap*.c`; US QWERTY included
-- Drawing uses GuiPkg (`GuiSurface*`); implements
-  `GUI_INPUT_PANEL_PROTOCOL` (from GuiPkg) so GUI applications can show it,
-  share the touch input and keep their drawing out of its area
-- Applications that know nothing about it (e.g. UEFI Shell): a launcher
-  button opens it, it repaints itself on top while shown and restores the
-  screen area when hidden. Limitation: such applications may still draw
-  text under the keyboard, which stays hidden until the keyboard is closed
-- Follows `PcdGuiRotation` (GuiPkg): the keyboard sits upright at the
-  bottom of the rotated screen; `GetRect` and touches stay in GOP
-  coordinates as the protocol defines
-- `PcdVkStandaloneAfterReadyToBoot` (default TRUE): the keyboard reads the
-  touch screen itself (launcher, standalone panel) only from ReadyToBoot on.
-  Before that, boot-time touch triggers own the touch screen and firmware
-  UIs attach through `GUI_INPUT_PANEL_PROTOCOL` (pointer states are
-  consumed when read, so two readers would lose touches)
-- PCDs: `PcdVkHeightPercent`, `PcdVkShowLauncher`, `PcdVkLayoutLog` (tests)
-- Typed characters are never written to logs
-- Not included in PC (TUI) builds
+## Overview
 
-## Tests
+The driver produces `EFI_SIMPLE_TEXT_INPUT_PROTOCOL` and
+`EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL`, including modifier state (Shift, Ctrl,
+Alt, Caps Lock), `SetState` and `RegisterKeyNotify`. The keyboard has
+letters, digits, symbols, Enter, Backspace, Tab, Esc, arrow keys, Delete and
+F1 to F12. Key layouts are tables in `VirtualKeyboardDxe/Keymap*.c`; a US
+QWERTY layout is included.
 
-`tests/m6_vk.py`: in the UEFI Shell on QEMU (virtio-tablet): launcher,
-typing, physical keyboard alongside, Shift, key notification
-(`Test/VkTestApp`), Esc, hide and screen restore.
+Drawing uses [NutriaBoot GUI](https://github.com/NutriaBoot/gui) (GuiPkg).
+Applications built on GuiPkg control the keyboard through
+`GUI_INPUT_PANEL_PROTOCOL`. For other applications, such as the UEFI Shell, a
+small launcher button opens the keyboard; the driver draws over the
+application and restores the screen when the keyboard is closed. Such an
+application may still draw text under the keyboard; that text is visible
+again once the keyboard is closed.
+
+The keyboard follows the screen rotation of GuiPkg (`PcdGuiRotation`) and
+stays at the bottom of the rotated screen.
+
+Before ReadyToBoot, the driver does not read the touch screen by itself
+(`PcdVkStandaloneAfterReadyToBoot`), because boot-time touch triggers need
+it and a touch can only be read once. Firmware applications that use the
+keyboard during that time attach through `GUI_INPUT_PANEL_PROTOCOL`.
+
+Other settings: `PcdVkHeightPercent`, `PcdVkShowLauncher`. Typed characters
+are never written to the debug log.
+
+## Building
+
+VirtualKeyboardPkg builds with the scripts of NutriaBoot Setup. With the
+`edk2-setup` and `edk2-gui` checkouts next to this one (see the setup
+README):
+
+    ../edk2-setup/scripts/build.sh VirtualKeyboardPkg/VirtualKeyboardPkg.dsc X64 DEBUG
+
+Platforms include it with `VirtualKeyboardPkg/VirtualKeyboardPkgLibs.dsc.inc`
+and `VirtualKeyboardDxe/VirtualKeyboardDxe.inf`.
+
+## Testing
+
+`tests/m6_vk.py` loads the driver in the UEFI Shell on QEMU (virtio-tablet)
+and checks the launcher, typing, a physical keyboard at the same time, Shift,
+key notification (`VirtualKeyboardPkg/Test/VkTestApp`), Esc, hiding and
+screen restore. It uses the QEMU harness in `edk2-setup/scripts`.
 
 ## License
 
-BSD-2-Clause-Patent.
+BSD-2-Clause-Patent. See [License.txt](License.txt).
