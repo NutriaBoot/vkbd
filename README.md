@@ -1,4 +1,6 @@
-﻿# NutriaBoot virtual keyboard
+# NutriaBoot virtual keyboard
+
+<img src="docs/images/logo.svg" width="96" alt="NutriaBoot logo">
 
 VirtualKeyboardPkg is an on-screen keyboard for UEFI on touch devices. It is
 a DXE driver that installs its own console input device, so every UEFI
@@ -6,6 +8,12 @@ application receives its keys: the setup utility, the boot menu, the UEFI
 Shell and others. Physical keyboards keep working at the same time.
 [NutriaBoot Setup](https://github.com/NutriaBoot/setup) adds it to its
 tablet build; PC builds do not include it.
+
+## Screenshots
+
+The keyboard under the UEFI Shell.
+
+![On-screen keyboard](docs/images/keyboard.png)
 
 ## Overview
 
